@@ -57,6 +57,22 @@ run_case "multi-line labels are parsed" \
 run_case "regex/any fails when the PR has no labels" \
   no-labels.json 1 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true
 
+# API path: a file:// "API" returns the current labels. The event payload has
+# none, so passing proves the API result was used.
+api_dir="$(mktemp -d)"
+mkdir -p "${api_dir}/repos/o/r/issues/1"
+printf '[{"name":"kredits-3"},{"name":"bug"}]' > "${api_dir}/repos/o/r/issues/1/labels"
+run_case "api labels are used when available (payload has none)" \
+  no-labels.json 0 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true \
+  RL_API_URL="file://${api_dir}" RL_REPOSITORY='o/r' RL_PR_NUMBER='1'
+run_case "api labels can also fail the check" \
+  no-labels.json 1 RL_LABELS='^feature-[0-9]$' RL_USE_REGEX=true \
+  RL_API_URL="file://${api_dir}" RL_REPOSITORY='o/r' RL_PR_NUMBER='1'
+run_case "falls back to the payload when the API call fails" \
+  with-kredits.json 0 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true \
+  RL_API_URL="file://${api_dir}/does-not-exist" RL_REPOSITORY='o/r' RL_PR_NUMBER='1'
+rm -rf "$api_dir"
+
 if [ "$failures" -ne 0 ]; then
   echo "${failures} test(s) failed"
   exit 1

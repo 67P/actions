@@ -49,5 +49,11 @@ runs:
         RL_COUNT: ${{ inputs.count }}
         RL_USE_REGEX: ${{ inputs.use-regex }}
         RL_MESSAGE: ${{ inputs.message }}
+        # Used to read the current labels from the forge API. The event payload
+        # is unreliable for label add/remove events on Gitea.
+        RL_API_URL: ${{ github.api_url }}
+        RL_REPOSITORY: ${{ github.repository }}
+        RL_PR_NUMBER: ${{ github.event.pull_request.number }}
+        RL_TOKEN: ${{ github.token }}
       run: |
         "${{ github.action_path }}/check.sh"

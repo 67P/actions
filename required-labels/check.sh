@@ -2,8 +2,10 @@
 #
 # required-labels — fail unless a pull request carries the required labels.
 #
-# The pull request's labels are read from the event payload, so this needs no
-# API token and behaves the same on GitHub Actions and Gitea Actions.
+# The current labels are read from the forge API (authoritative, and correct for
+# label add/remove events, whose payloads are unreliable on Gitea). If no API
+# access is available, it falls back to the event payload. It needs no special
+# permissions and behaves the same on GitHub Actions and Gitea Actions.
 #
 # Inputs (environment):
 #   RL_LABELS     Required labels, one per line or comma-separated. Empty, or the
@@ -12,6 +14,10 @@
 #   RL_COUNT      Number of matches for mode=exactly (default: 1)
 #   RL_USE_REGEX  true | false             (default: false)
 #   RL_MESSAGE    Extra text appended to the failure output.
+#   RL_API_URL    API base URL (e.g. https://gitea.example/api/v1).
+#   RL_REPOSITORY owner/repo.
+#   RL_PR_NUMBER  Pull request number.
+#   RL_TOKEN      Token for the API call.
 #
 set -euo pipefail
 
@@ -35,7 +41,7 @@ pass() {
 
 fail() {
   echo "Required labels check: FAIL - $1" >&2
-  echo "Pull request labels: ${pr_csv:-<none>}" >&2
+  echo "Pull request labels (${label_source:-unknown}): ${pr_csv:-<none>}" >&2
   echo "Required (mode=${mode}): ${required_csv:-<none>}" >&2
   if [ -n "$custom_message" ]; then
     echo "$custom_message" >&2
@@ -64,14 +70,51 @@ if [ "${#required[@]}" -eq 1 ] && [ "${required[0],,}" = "disabled" ]; then
   pass "'disabled' sentinel set"
 fi
 
-# --- read the pull request's labels from the event payload ---
-event_path="${GITHUB_EVENT_PATH:-}"
-if [ -z "$event_path" ] || [ ! -f "$event_path" ]; then
-  echo "::error::GITHUB_EVENT_PATH is not set or does not exist; cannot read pull request labels." >&2
-  exit 1
-fi
+# --- fetch the current labels from the forge API ---
+fetch_labels_api() {
+  local api_url="${RL_API_URL:-}" repo="${RL_REPOSITORY:-}"
+  local number="${RL_PR_NUMBER:-}" token="${RL_TOKEN:-}"
+  if [ -z "$api_url" ] || [ -z "$repo" ] || [ -z "$number" ]; then
+    return 1
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    return 1
+  fi
 
-extract_labels() {
+  python3 - "$api_url" "$repo" "$number" "$token" <<'PY'
+import json
+import sys
+import urllib.error
+import urllib.request
+
+api_url, repo, number, token = sys.argv[1:5]
+url = "{}/repos/{}/issues/{}/labels".format(api_url.rstrip("/"), repo, number)
+request = urllib.request.Request(url, headers={"Accept": "application/json"})
+if token:
+    request.add_header("Authorization", "Bearer " + token)
+
+try:
+    with urllib.request.urlopen(request, timeout=20) as response:
+        data = json.load(response)
+except Exception as exc:  # noqa: BLE001 - any failure falls back to the payload
+    print("api error: {}".format(exc), file=sys.stderr)
+    sys.exit(1)
+
+for label in data:
+    name = label.get("name") if isinstance(label, dict) else label
+    if name:
+        print(name)
+PY
+}
+
+# --- read the labels from the event payload (fallback) ---
+extract_labels_payload() {
+  local event_path="${GITHUB_EVENT_PATH:-}"
+  if [ -z "$event_path" ] || [ ! -f "$event_path" ]; then
+    echo "::error::GITHUB_EVENT_PATH is not set or does not exist; cannot read pull request labels." >&2
+    exit 1
+  fi
+
   if command -v jq >/dev/null 2>&1; then
     jq -r '(.pull_request.labels // [])[] | if type == "object" then .name else . end' "$event_path"
   elif command -v python3 >/dev/null 2>&1; then
@@ -93,9 +136,17 @@ PY
 }
 
 pr_labels=()
-while IFS= read -r label; do
-  [ -n "$label" ] && pr_labels+=("$label")
-done < <(extract_labels)
+if api_labels="$(fetch_labels_api)"; then
+  label_source="api"
+  while IFS= read -r label; do
+    [ -n "$label" ] && pr_labels+=("$label")
+  done <<< "$api_labels"
+else
+  label_source="event payload"
+  while IFS= read -r label; do
+    [ -n "$label" ] && pr_labels+=("$label")
+  done < <(extract_labels_payload)
+fi
 
 pr_csv="$(IFS=,; echo "${pr_labels[*]:-}")"
 

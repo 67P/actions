@@ -4,9 +4,14 @@ Reusable Actions for Kosmos repositories. Currently one:
 
 ## `required-labels`
 
-Fail a pull request unless it carries the required labels. It reads the pull
-request's labels from the event payload, so it needs no API token and behaves the
-same on GitHub Actions and Gitea Actions.
+Fail a pull request unless it carries the required labels. It reads the current
+labels from the forge API with the workflow token, falling back to the event
+payload if the API is unavailable. It needs no special permissions and behaves
+the same on GitHub Actions and Gitea Actions.
+
+Reading via the API matters on Gitea: the `label_updated` payload (fired for
+label add/remove) leaves `pull_request.labels` empty, so a payload-only check
+would not notice a label being added.
 
 ### Inputs
 
