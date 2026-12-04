@@ -14,7 +14,7 @@ jobs:
         run: bash test/run-tests.sh
       # Verifies that the self: ref used by the scoped workflow resolves on the
       # runner. Empty labels -> the check passes, which is all we need here.
-      - name: Verify self: action ref resolves
-        uses: self:kosmos/actions/required-labels@v1
+      - name: Verify action ref resolves
+        uses: https://gitea.kosmos.org/kosmos/actions/required-labels@v1
         with:
           labels: ""
