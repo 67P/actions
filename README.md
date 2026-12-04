@@ -104,7 +104,7 @@ posts `<workflow name> / <job> (<event>)`, e.g.
 
 Actions variables, org default with per-repository override:
 
-- `REQUIRED_PR_LABELS` — the required labels/regexes. Org default:
+- `REQUIRED_PR_LABELS` — the required labels/regexes. Example:
   `^kredits(-[123]|/(small|medium|large))$`.
 - `REQUIRED_PR_LABELS_MODE` — `any`, `all`, or `exactly`. Default `any`.
 - `REQUIRED_PR_LABELS_DRAFT_PASSES` — set to `false` to enforce on drafts too.
