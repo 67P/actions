@@ -21,7 +21,7 @@ on:
 
 jobs:
   required-labels:
-    name: Required labels
+    name: check
     runs-on: ubuntu-latest
     steps:
       - name: Check required PR labels
