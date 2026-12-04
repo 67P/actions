@@ -15,7 +15,9 @@ name: Required labels
 
 on:
   pull_request:
-    types: [opened, reopened, labeled, unlabeled, synchronize, edited]
+    # ready_for_review/converted_to_draft matter because a draft PR passes by
+    # default: without them, marking a PR ready would not re-run the check.
+    types: [opened, reopened, labeled, unlabeled, synchronize, edited, ready_for_review, converted_to_draft]
 
 jobs:
   required-labels:
@@ -30,4 +32,5 @@ jobs:
         with:
           labels: ${{ vars.REQUIRED_PR_LABELS }}
           mode: ${{ vars.REQUIRED_PR_LABELS_MODE }}
+          draft-passes: ${{ vars.REQUIRED_PR_LABELS_DRAFT_PASSES }}
           use-regex: "true"

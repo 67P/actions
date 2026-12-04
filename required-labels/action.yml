@@ -32,6 +32,12 @@ inputs:
     description: "Extra text appended to the failure output."
     required: false
     default: ""
+  draft-passes:
+    description: >-
+      When true (default), draft ("WIP") pull requests always pass, so the check
+      only fails once the pull request is ready for review.
+    required: false
+    default: "true"
 
 outputs:
   labels:
@@ -49,6 +55,7 @@ runs:
         RL_COUNT: ${{ inputs.count }}
         RL_USE_REGEX: ${{ inputs.use-regex }}
         RL_MESSAGE: ${{ inputs.message }}
+        RL_DRAFT_PASSES: ${{ inputs.draft-passes }}
         # Used to read the current labels from the forge API. The event payload
         # is unreliable for label add/remove events on Gitea.
         RL_API_URL: ${{ github.api_url }}

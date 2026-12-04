@@ -57,17 +57,29 @@ run_case "multi-line labels are parsed" \
 run_case "regex/any fails when the PR has no labels" \
   no-labels.json 1 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true
 
-# API path: a file:// "API" returns the current labels. The event payload has
-# none, so passing proves the API result was used.
+# Draft ("WIP") pull requests pass by default.
+run_case "draft passes by default even without a required label" \
+  draft-without.json 0 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true
+run_case "draft with the label passes too" \
+  draft-with-kredits.json 0 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true
+run_case "draft fails when draft-passes is false" \
+  draft-without.json 1 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true RL_DRAFT_PASSES=false
+
+# API path: a file:// "API" returns the pull request. The event payload has no
+# labels, so passing proves the API result was used.
 api_dir="$(mktemp -d)"
-mkdir -p "${api_dir}/repos/o/r/issues/1"
-printf '[{"name":"kredits-3"},{"name":"bug"}]' > "${api_dir}/repos/o/r/issues/1/labels"
+mkdir -p "${api_dir}/repos/o/r/pulls" "${api_dir}/draft/repos/o/r/pulls"
+printf '{"draft":false,"labels":[{"name":"kredits-3"},{"name":"bug"}]}' > "${api_dir}/repos/o/r/pulls/1"
+printf '{"draft":true,"labels":[]}' > "${api_dir}/draft/repos/o/r/pulls/1"
 run_case "api labels are used when available (payload has none)" \
   no-labels.json 0 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true \
   RL_API_URL="file://${api_dir}" RL_REPOSITORY='o/r' RL_PR_NUMBER='1'
 run_case "api labels can also fail the check" \
   no-labels.json 1 RL_LABELS='^feature-[0-9]$' RL_USE_REGEX=true \
   RL_API_URL="file://${api_dir}" RL_REPOSITORY='o/r' RL_PR_NUMBER='1'
+run_case "api draft state is honoured" \
+  no-labels.json 0 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true \
+  RL_API_URL="file://${api_dir}/draft" RL_REPOSITORY='o/r' RL_PR_NUMBER='1'
 run_case "falls back to the payload when the API call fails" \
   with-kredits.json 0 RL_LABELS='^kredits-[0-9]$' RL_USE_REGEX=true \
   RL_API_URL="file://${api_dir}/does-not-exist" RL_REPOSITORY='o/r' RL_PR_NUMBER='1'

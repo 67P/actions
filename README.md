@@ -13,6 +13,10 @@ Reading via the API matters on Gitea: the `label_updated` payload (fired for
 label add/remove) leaves `pull_request.labels` empty, so a payload-only check
 would not notice a label being added.
 
+Draft ("WIP") pull requests pass by default, so the check only fails once a pull
+request is ready for review. Set `draft-passes: "false"` to enforce on drafts
+too.
+
 ### Inputs
 
 | Input       | Description                                                                                                        | Default |
@@ -22,6 +26,7 @@ would not notice a label being added.
 | `count`     | Number of matches required when `mode` is `exactly`.                                                                | `1`     |
 | `use-regex` | Treat each entry in `labels` as a regular expression.                                                               | `false` |
 | `message`   | Extra text appended to the failure output.                                                                          | `""`    |
+| `draft-passes` | Pass draft ("WIP") pull requests instead of failing them.                                                       | `true`  |
 
 Outputs: `labels` — the required entries that matched, comma-separated.
 
@@ -54,6 +59,8 @@ Configuration is done with Actions variables (org default, per-repo override):
 - `REQUIRED_PR_LABELS` — the required labels/regexes. Org default:
   `^kredits(-[123]|/(small|medium|large))$`.
 - `REQUIRED_PR_LABELS_MODE` — `any`, `all`, or `exactly`. Default `any`.
+- `REQUIRED_PR_LABELS_DRAFT_PASSES` — set to `false` to enforce on drafts too.
+  Default (unset) is `true`.
 
 A repository opts out by setting `REQUIRED_PR_LABELS` to `disabled`.
 
@@ -67,7 +74,7 @@ noticed.
 name: Required labels
 on:
   pull_request:
-    types: [opened, reopened, labeled, unlabeled, synchronize, edited]
+    types: [opened, reopened, labeled, unlabeled, synchronize, edited, ready_for_review, converted_to_draft]
 jobs:
   required-labels:
     name: Required labels

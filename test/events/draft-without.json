@@ -1,0 +1,12 @@
+{
+  "action": "opened",
+  "number": 4,
+  "pull_request": {
+    "number": 4,
+    "title": "WIP: Add a thing",
+    "draft": true,
+    "labels": [
+      { "id": 3, "name": "bug" }
+    ]
+  }
+}

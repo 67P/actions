@@ -2,22 +2,24 @@
 #
 # required-labels — fail unless a pull request carries the required labels.
 #
-# The current labels are read from the forge API (authoritative, and correct for
-# label add/remove events, whose payloads are unreliable on Gitea). If no API
-# access is available, it falls back to the event payload. It needs no special
-# permissions and behaves the same on GitHub Actions and Gitea Actions.
+# The current labels and draft state are read from the forge API (authoritative,
+# and correct for label add/remove events, whose payloads are unreliable on
+# Gitea). If no API access is available, it falls back to the event payload.
 #
 # Inputs (environment):
-#   RL_LABELS     Required labels, one per line or comma-separated. Empty, or the
-#                 literal "disabled", makes the check pass.
-#   RL_MODE       any | all | exactly      (default: any)
-#   RL_COUNT      Number of matches for mode=exactly (default: 1)
-#   RL_USE_REGEX  true | false             (default: false)
-#   RL_MESSAGE    Extra text appended to the failure output.
-#   RL_API_URL    API base URL (e.g. https://gitea.example/api/v1).
-#   RL_REPOSITORY owner/repo.
-#   RL_PR_NUMBER  Pull request number.
-#   RL_TOKEN      Token for the API call.
+#   RL_LABELS        Required labels, one per line or comma-separated. Empty, or
+#                    the literal "disabled", makes the check pass.
+#   RL_MODE          any | all | exactly      (default: any)
+#   RL_COUNT         Number of matches for mode=exactly (default: 1)
+#   RL_USE_REGEX     true | false             (default: false)
+#   RL_MESSAGE       Extra text appended to the failure output.
+#   RL_DRAFT_PASSES  true | false             (default: true)
+#                    When true, draft ("WIP") pull requests always pass, so the
+#                    check only fails once the pull request is ready for review.
+#   RL_API_URL       API base URL (e.g. https://gitea.example/api/v1).
+#   RL_REPOSITORY    owner/repo.
+#   RL_PR_NUMBER     Pull request number.
+#   RL_TOKEN         Token for the API call.
 #
 set -euo pipefail
 
@@ -26,6 +28,7 @@ count="${RL_COUNT:-1}"
 use_regex="${RL_USE_REGEX:-false}"
 custom_message="${RL_MESSAGE:-}"
 required_raw="${RL_LABELS:-}"
+draft_passes="${RL_DRAFT_PASSES:-true}"
 
 emit_output() {
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
@@ -70,8 +73,10 @@ if [ "${#required[@]}" -eq 1 ] && [ "${required[0],,}" = "disabled" ]; then
   pass "'disabled' sentinel set"
 fi
 
-# --- fetch the current labels from the forge API ---
-fetch_labels_api() {
+# --- read the pull request's draft state and labels ---
+# Both functions print the draft state on the first line and one label name per
+# line after it.
+fetch_pr_state_api() {
   local api_url="${RL_API_URL:-}" repo="${RL_REPOSITORY:-}"
   local number="${RL_PR_NUMBER:-}" token="${RL_TOKEN:-}"
   if [ -z "$api_url" ] || [ -z "$repo" ] || [ -z "$number" ]; then
@@ -84,11 +89,10 @@ fetch_labels_api() {
   python3 - "$api_url" "$repo" "$number" "$token" <<'PY'
 import json
 import sys
-import urllib.error
 import urllib.request
 
 api_url, repo, number, token = sys.argv[1:5]
-url = "{}/repos/{}/issues/{}/labels".format(api_url.rstrip("/"), repo, number)
+url = "{}/repos/{}/pulls/{}".format(api_url.rstrip("/"), repo, number)
 request = urllib.request.Request(url, headers={"Accept": "application/json"})
 if token:
     request.add_header("Authorization", "Bearer " + token)
@@ -100,55 +104,67 @@ except Exception as exc:  # noqa: BLE001 - any failure falls back to the payload
     print("api error: {}".format(exc), file=sys.stderr)
     sys.exit(1)
 
-for label in data:
+print("true" if data.get("draft") else "false")
+for label in data.get("labels") or []:
     name = label.get("name") if isinstance(label, dict) else label
     if name:
         print(name)
 PY
 }
 
-# --- read the labels from the event payload (fallback) ---
-extract_labels_payload() {
+fetch_pr_state_payload() {
   local event_path="${GITHUB_EVENT_PATH:-}"
   if [ -z "$event_path" ] || [ ! -f "$event_path" ]; then
-    echo "::error::GITHUB_EVENT_PATH is not set or does not exist; cannot read pull request labels." >&2
+    echo "::error::GITHUB_EVENT_PATH is not set or does not exist; cannot read the pull request." >&2
     exit 1
   fi
 
-  if command -v jq >/dev/null 2>&1; then
-    jq -r '(.pull_request.labels // [])[] | if type == "object" then .name else . end' "$event_path"
-  elif command -v python3 >/dev/null 2>&1; then
+  if command -v python3 >/dev/null 2>&1; then
     python3 - "$event_path" <<'PY'
 import json
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as handle:
     data = json.load(handle)
-for label in (data.get("pull_request") or {}).get("labels") or []:
+pr = data.get("pull_request") or {}
+print("true" if pr.get("draft") else "false")
+for label in pr.get("labels") or []:
     name = label.get("name") if isinstance(label, dict) else label
     if name:
         print(name)
 PY
+  elif command -v jq >/dev/null 2>&1; then
+    jq -r 'if (.pull_request.draft // false) then "true" else "false" end, ((.pull_request.labels // [])[] | if type == "object" then .name else . end)' "$event_path"
   else
-    echo "::error::Neither jq nor python3 is available to parse the event payload." >&2
+    echo "::error::Neither python3 nor jq is available to read the pull request." >&2
     exit 1
   fi
 }
 
-pr_labels=()
-if api_labels="$(fetch_labels_api)"; then
+if pr_state="$(fetch_pr_state_api)"; then
   label_source="api"
-  while IFS= read -r label; do
-    [ -n "$label" ] && pr_labels+=("$label")
-  done <<< "$api_labels"
 else
   label_source="event payload"
-  while IFS= read -r label; do
-    [ -n "$label" ] && pr_labels+=("$label")
-  done < <(extract_labels_payload)
+  pr_state="$(fetch_pr_state_payload)"
+fi
+
+pr_draft="false"
+pr_labels=()
+if [ -n "$pr_state" ]; then
+  mapfile -t pr_lines <<< "$pr_state"
+  pr_draft="${pr_lines[0]:-false}"
+  for pr_line in "${pr_lines[@]:1}"; do
+    [ -n "$pr_line" ] && pr_labels+=("$pr_line")
+  done
 fi
 
 pr_csv="$(IFS=,; echo "${pr_labels[*]:-}")"
+
+# Draft ("WIP") pull requests pass by default: the check only applies once the
+# pull request is ready for review.
+if [ "$draft_passes" != "false" ] && [ "$pr_draft" = "true" ]; then
+  pass "pull request is a draft; required labels are not enforced yet"
+fi
 
 # --- match required entries against the PR labels (case-insensitive) ---
 matched=()
