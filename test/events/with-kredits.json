@@ -1,0 +1,12 @@
+{
+  "action": "opened",
+  "number": 1,
+  "pull_request": {
+    "number": 1,
+    "title": "Add a thing",
+    "labels": [
+      { "id": 1, "name": "kredits-2" },
+      { "id": 2, "name": "bug" }
+    ]
+  }
+}

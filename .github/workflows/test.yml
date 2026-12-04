@@ -1,0 +1,17 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Test
+    # This repository is mirrored from Gitea, which also reads .github/workflows.
+    # Run this copy only on github.com; Gitea uses .gitea/workflows/test.yml.
+    if: ${{ github.server_url == 'https://github.com' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run check tests
+        run: bash test/run-tests.sh

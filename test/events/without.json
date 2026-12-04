@@ -1,0 +1,12 @@
+{
+  "action": "opened",
+  "number": 2,
+  "pull_request": {
+    "number": 2,
+    "title": "Fix a thing",
+    "labels": [
+      { "id": 3, "name": "bug" },
+      { "id": 4, "name": "docs" }
+    ]
+  }
+}

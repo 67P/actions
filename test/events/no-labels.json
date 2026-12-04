@@ -1,0 +1,9 @@
+{
+  "action": "opened",
+  "number": 3,
+  "pull_request": {
+    "number": 3,
+    "title": "No labels yet",
+    "labels": []
+  }
+}
