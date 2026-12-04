@@ -52,7 +52,7 @@ Rollout (one-off, UI-only — Gitea exposes no API for this):
 Configuration is done with Actions variables (org default, per-repo override):
 
 - `REQUIRED_PR_LABELS` — the required labels/regexes. Org default:
-  `^kredits-[0-9]$`.
+  `^kredits(-[123]|/(small|medium|large))$`.
 - `REQUIRED_PR_LABELS_MODE` — `any`, `all`, or `exactly`. Default `any`.
 
 A repository opts out by setting `REQUIRED_PR_LABELS` to `disabled`.
@@ -75,7 +75,7 @@ jobs:
     steps:
       - uses: 67P/actions/required-labels@v1
         with:
-          labels: '^kredits-[0-9]$'
+          labels: '^kredits(-[123]|/(small|medium|large))$'
           use-regex: "true"
           mode: any
 ```
