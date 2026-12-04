@@ -23,7 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check required PR labels
-        uses: self:kosmos/actions/required-labels@v1
+        # Absolute URL: `self:` did not resolve for a step-level composite action
+        # on this Gitea/runner combination (the run failed before any job
+        # started), while the FQDN form works.
+        uses: https://gitea.kosmos.org/kosmos/actions/required-labels@v1
         with:
           labels: ${{ vars.REQUIRED_PR_LABELS }}
           mode: ${{ vars.REQUIRED_PR_LABELS_MODE }}
